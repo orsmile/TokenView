@@ -6,13 +6,22 @@ Local, zero-dependency token usage, cache efficiency, and speed dashboard for co
 
 ## Quick Start
 
-```bash
-git clone https://github.com/Fei2411/TokenView.git
-cd TokenView
-python3 -m tokenview          # http://127.0.0.1:8787
-```
+### Interactive TUI (via `uv`, no web server required)
 
 ```bash
+git clone https://github.com/orsmile/TokenView
+cd TokenView
+uv sync --extra tui
+uv run tokenview              # launch interactive TUI directly
+uv run tokenview --demo       # preview TUI with synthetic data
+```
+
+**TUI Shortcuts**: `1`–`5` switch tabs (Overview / Models / Cache / Sessions / Calls) · `t` cycle time range (`24h` / `today` / `7d` / `30d` / `all`) · `r` refresh logs · `s` cycle Calls sort · `Enter` inspect Session turns or filter by Model · `c` clear filters · `q` quit.
+
+### Web Dashboard (zero dependencies)
+
+```bash
+python3 -m tokenview serve    # http://127.0.0.1:8787 (or `uv run tokenview serve`)
 python3 -m tokenview --demo   # try with synthetic data (no local logs read)
 pip install . && tokenview    # or install as a CLI tool
 ```

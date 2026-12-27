@@ -6,13 +6,22 @@
 
 ## 快速开始
 
-```bash
-git clone https://github.com/Fei2411/TokenView.git
-cd TokenView
-python3 -m tokenview          # http://127.0.0.1:8787
-```
+### 交互式 TUI（使用 `uv`，无需启动 Web Server）
 
 ```bash
+git clone https://github.com/orsmile/TokenView
+cd TokenView
+uv sync --extra tui
+uv run tokenview              # 直接启动终端 TUI
+uv run tokenview --demo       # 使用合成数据预览 TUI
+```
+
+**TUI 快捷键**：`1`–`5` 切换分页（Overview / Models / Cache / Sessions / Calls）· `t` 切换时间范围（`24h` / `today` / `7d` / `30d` / `all`）· `r` 重新扫描日志 · `s` 切换 Calls 排序 · `Enter` 查看 Session 逐轮明细或按模型筛选 · `c` 清除筛选 · `q` 退出。
+
+### Web 面板（零第三方依赖）
+
+```bash
+python3 -m tokenview serve    # http://127.0.0.1:8787（或 `uv run tokenview serve`）
 python3 -m tokenview --demo   # 使用合成数据试用（不读取本机日志）
 pip install . && tokenview    # 或直接安装为命令行工具
 ```

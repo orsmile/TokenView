@@ -10,9 +10,10 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = []
-keywords = ["llm", "tokens", "analytics", "coding-agent", "claude-code", "codex", "opencode", "devin"]
+keywords = ["llm", "tokens", "analytics", "coding-agent", "claude-code", "codex", "opencode", "devin", "tui"]
 classifiers = [
   "Development Status :: 4 - Beta",
+  "Environment :: Console",
   "Environment :: Web Environment",
   "Intended Audience :: Developers",
   "License :: OSI Approved :: Apache Software License",
@@ -28,13 +29,18 @@ classifiers = [
   "Topic :: Software Development :: Quality Assurance",
 ]
 
+[project.optional-dependencies]
+tui = ["textual>=1.0.0"]
+
 [project.urls]
 Homepage = "https://github.com/Fei2411/TokenView"
 Repository = "https://github.com/Fei2411/TokenView"
 Issues = "https://github.com/Fei2411/TokenView/issues"
 
 [project.scripts]
-tokenview = "tokenview.http_server:main"
+tokenview = "tokenview.cli:main"
+tokenview-tui = "tokenview.tui:main"
+tokenview-web = "tokenview.http_server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["tokenview"]
