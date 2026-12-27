@@ -226,6 +226,7 @@ def _build_app_classes():
             Binding("3", "switch_tab('cache')", "Cache"),
             Binding("4", "switch_tab('sessions')", "Sessions"),
             Binding("5", "switch_tab('calls')", "Calls"),
+            Binding("6", "switch_tab('sources')", "Sources"),
             Binding("t", "cycle_range", "Range"),
             Binding("r", "refresh_data", "Refresh"),
             Binding("s", "cycle_calls_sort", "Sort Calls"),
@@ -287,7 +288,7 @@ def _build_app_classes():
             color: $accent;
             margin: 1 0 0 0;
         }
-        #models-table, #sessions-table, #calls-table {
+        #models-table, #sessions-table, #calls-table, #sources-table {
             height: 1fr;
             margin: 1;
         }
@@ -367,10 +368,16 @@ def _build_app_classes():
                 with TabPane("5 Calls", id="calls"):
                     yield Static("", id="calls-hint", classes="hint-bar")
                     yield DataTable(id="calls-table", zebra_stripes=True)
+                with TabPane("6 Sources", id="sources"):
+                    yield Static(
+                        "Detected local coding agent log sources · Press r to re-scan",
+                        classes="hint-bar",
+                    )
+                    yield DataTable(id="sources-table", zebra_stripes=True)
             yield Footer()
 
         def on_mount(self) -> None:
-            for tid in ("agents-table", "projects-table", "models-table", "sessions-table", "calls-table"):
+            for tid in ("agents-table", "projects-table", "models-table", "sessions-table", "calls-table", "sources-table"):
                 self.query_one(f"#{tid}", DataTable).cursor_type = "row"
 
             self.query_one("#agents-table", DataTable).add_columns(
@@ -388,8 +395,11 @@ def _build_app_classes():
             self.query_one("#calls-table", DataTable).add_columns(
                 "Time", "Agent", "Model", "Kind", "Context", "Input", "Cache R", "Cache W", "Output", "Hit %", "TPS", "Cost"
             )
+            self.query_one("#sources-table", DataTable).add_columns(
+                "Status", "Source", "Calls", "Sessions", "Detail"
+            )
 
-            self._load_data(force_ingest=self.allow_ingest)
+            self._load_data(force_ingest=self.allow_ingest, show_cached_first=True)
 
         def _query_params(self) -> dict[str, list[str]]:
             params: dict[str, list[str]] = {
@@ -402,24 +412,40 @@ def _build_app_classes():
                 params["agent"] = [self.filter_agent]
             return params
 
+        def _query_db(self) -> tuple[dict[str, Any], dict[str, Any]]:
+            conn = open_db(db_path=self.db_path)
+            try:
+                q = self._query_params()
+                overview = build_overview(conn, q)
+                calls_q = dict(q)
+                calls_q["sort"] = [self.calls_sort]
+                calls_q["limit"] = ["150"]
+                calls = build_calls(conn, calls_q)
+                return overview, calls
+            finally:
+                conn.close()
+
         @work(thread=True, exclusive=True)
-        def _load_data(self, force_ingest: bool = False) -> None:
+        def _load_data(self, force_ingest: bool = False, show_cached_first: bool = False) -> None:
             self._loading = True
-            self.call_from_thread(self._update_status_bar, "Refreshing local logs..." if force_ingest else "Loading...")
             started = time.time()
             try:
+                if show_cached_first and self.allow_ingest:
+                    cached_ov, cached_calls = self._query_db()
+                    if cached_ov["totals"]["calls"] > 0:
+                        self.call_from_thread(
+                            self._apply_data, cached_ov, cached_calls, time.time() - started, "Scanning logs..."
+                        )
                 if self.allow_ingest:
-                    ensure_fresh(force=force_ingest, db_path=self.db_path)
-                conn = open_db(db_path=self.db_path)
-                try:
-                    q = self._query_params()
-                    overview = build_overview(conn, q)
-                    calls_q = dict(q)
-                    calls_q["sort"] = [self.calls_sort]
-                    calls_q["limit"] = ["150"]
-                    calls = build_calls(conn, calls_q)
-                finally:
-                    conn.close()
+                    def _on_progress(name: str, idx: int, total: int) -> None:
+                        self.call_from_thread(
+                            self._update_status_bar,
+                            f"[yellow]Scanning {name} ({idx}/{total})...[/yellow]",
+                        )
+                    ensure_fresh(force=force_ingest, db_path=self.db_path, on_progress=_on_progress)
+                else:
+                    self.call_from_thread(self._update_status_bar, "Loading...")
+                overview, calls = self._query_db()
                 elapsed = time.time() - started
                 self.call_from_thread(self._apply_data, overview, calls, elapsed)
             except Exception as exc:
@@ -440,16 +466,19 @@ def _build_app_classes():
                 f"{mode}Range: [bold cyan]{self.time_range}[/bold cyan]{filt_txt}{suffix}"
             )
 
-        def _apply_data(self, overview: dict[str, Any], calls: dict[str, Any], elapsed: float) -> None:
+        def _apply_data(
+            self, overview: dict[str, Any], calls: dict[str, Any], elapsed: float, status_note: str = ""
+        ) -> None:
             self._overview = overview
             self._calls = calls
             self._last_updated = f"Updated in {elapsed:.2f}s ({overview['timezone']['label_en']})"
-            self._update_status_bar()
+            self._update_status_bar(status_note)
             self._render_overview(overview)
             self._render_models(overview)
             self._render_cache(overview)
             self._render_sessions(overview)
             self._render_calls(calls)
+            self._render_sources(overview)
 
         def _render_overview(self, ov: dict[str, Any]) -> None:
             tot = ov["totals"]
@@ -640,6 +669,22 @@ def _build_app_classes():
                     _fmt_pct(r["hit_rate"]),
                     _fmt_tps(r["tps"]),
                     _fmt_cost(r["cost"]),
+                )
+
+        def _render_sources(self, ov: dict[str, Any]) -> None:
+            table = self.query_one("#sources-table", DataTable)
+            table.clear()
+            rank = {"ok": 0, "empty": 1, "none": 2}
+            sources = sorted(ov.get("sources") or [], key=lambda s: (rank.get(s["state"], 3), -s.get("calls", 0)))
+            for s in sources:
+                st = s["state"]
+                badge = {"ok": "[green]OK[/green]", "empty": "[yellow]EMPTY[/yellow]"}.get(st, "[dim]NONE[/dim]")
+                table.add_row(
+                    badge,
+                    s["label"],
+                    f"{s.get('calls', 0):,}",
+                    f"{s.get('sessions', 0):,}",
+                    s.get("detail_en", ""),
                 )
 
         def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:

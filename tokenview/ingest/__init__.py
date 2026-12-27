@@ -79,7 +79,7 @@ def set_allow_ingest(enabled):
     ALLOW_INGEST = bool(enabled)
 
 
-def ensure_fresh(force=False, db_path=None):
+def ensure_fresh(force=False, db_path=None, on_progress=None):
     if not ALLOW_INGEST and db_path is None:
         return
     key = "__default__" if db_path is None else str(Path(db_path).resolve())
@@ -91,8 +91,14 @@ def ensure_fresh(force=False, db_path=None):
         if not force and now - _LAST_INGEST.get(key, 0.0) < REFRESH_SECONDS:
             return
         conn = open_db(db_path=db_path)
+        total = len(INGESTORS)
         try:
-            for name, fn in INGESTORS:
+            for idx, (name, fn) in enumerate(INGESTORS, start=1):
+                if callable(on_progress):
+                    try:
+                        on_progress(name, idx, total)
+                    except Exception:
+                        pass
                 try:
                     fn(conn)
                     conn.commit()

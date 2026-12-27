@@ -80,6 +80,9 @@ class TestTokenViewTUI(unittest.TestCase):
                 self.assertEqual(app.query_one("#tabs", TabbedContent).active, "sessions")
                 await pilot.press("5")
                 self.assertEqual(app.query_one("#tabs", TabbedContent).active, "calls")
+                await pilot.press("6")
+                self.assertEqual(app.query_one("#tabs", TabbedContent).active, "sources")
+                self.assertGreater(app.query_one("#sources-table", DataTable).row_count, 0)
 
                 # Cycle Calls sort order
                 await pilot.press("s")

@@ -114,6 +114,8 @@ def ingest(conn, roots=None):
             for idx, line in enumerate(lines):
                 if not line.strip():
                     continue
+                if '"session_start"' not in line and '"usage"' not in line and '"model"' not in line:
+                    continue
                 try:
                     obj = json.loads(line)
                 except ValueError:
