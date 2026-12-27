@@ -129,6 +129,29 @@ class TestTokenViewTUI(unittest.TestCase):
                 await pilot.pause()
                 self.assertEqual(app.query_one("#tabs", TabbedContent).active, "overview")
 
+                # Filter by agent with 'a' on Sessions tab and reset with 'c'
+                await pilot.press("4")
+                await pilot.pause()
+                self.assertEqual(app.query_one("#tabs", TabbedContent).active, "sessions")
+                total_sessions = app._overview["sessions_total"]
+                available_agents = [a["value"] for a in app._overview["filters"]["agents"]]
+                self.assertGreaterEqual(len(available_agents), 2)
+                await pilot.press("a")
+                await app.workers.wait_for_complete()
+                await pilot.pause()
+                self.assertEqual(app.filter_agent, available_agents[0])
+                filtered_sessions = app._overview["sessions_total"]
+                self.assertGreater(filtered_sessions, 0)
+                self.assertLess(filtered_sessions, total_sessions)
+                self.assertTrue(
+                    all(s["agent"] == available_agents[0] for s in app._overview["by_session"])
+                )
+                await pilot.press("c")
+                await app.workers.wait_for_complete()
+                await pilot.pause()
+                self.assertEqual(app.filter_agent, "all")
+                self.assertEqual(app._overview["sessions_total"], total_sessions)
+
         asyncio.run(_run())
 
 

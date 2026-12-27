@@ -245,6 +245,7 @@ def _build_app_classes():
             Binding("j", "nav_down", "Down", show=False),
             Binding("k", "nav_up", "Up", show=False),
             Binding("t", "cycle_range", "Range"),
+            Binding("a", "cycle_agent_filter", "Agent"),
             Binding("r", "refresh_data", "Refresh"),
             Binding("s", "cycle_calls_sort", "Sort Calls"),
             Binding("c", "clear_filters", "Clear Filter"),
@@ -378,7 +379,8 @@ def _build_app_classes():
                         yield Static("", id="hourly-profile", classes="section-box")
                 with TabPane("4 Sessions", id="sessions"):
                     yield Static(
-                        "Press Enter on a session to inspect turn-by-turn breakdown",
+                        "Press a to filter agent · Enter to inspect session · c to clear filters",
+                        id="sessions-hint",
                         classes="hint-bar",
                     )
                     yield DataTable(id="sessions-table", zebra_stripes=True)
@@ -556,7 +558,9 @@ def _build_app_classes():
             # Agents table
             at = self.query_one("#agents-table", DataTable)
             at.clear()
+            self._agent_ids = []
             for a in (ov.get("by_agent") or [])[:12]:
+                self._agent_ids.append(a["id"])
                 at.add_row(
                     a["label"],
                     f"{a['calls']:,}",
@@ -646,10 +650,25 @@ def _build_app_classes():
             self.query_one("#hourly-profile", Static).update("\n".join(hr_lines))
 
         def _render_sessions(self, ov: dict[str, Any]) -> None:
+            sessions = ov.get("by_session") or []
+            total_sessions = ov.get("sessions_total", len(sessions))
+            agent_badge = (
+                "[bold cyan]All[/bold cyan]"
+                if self.filter_agent == "all"
+                else f"[bold yellow]{self.filter_agent}[/bold yellow]"
+            )
+            count_txt = (
+                f"Showing {len(sessions):,} of {total_sessions:,} sessions"
+                if len(sessions) < total_sessions
+                else f"{len(sessions):,} sessions"
+            )
+            self.query_one("#sessions-hint", Static).update(
+                f"{count_txt} · Agent: {agent_badge} · Press a to filter agent · Enter to inspect · c to clear"
+            )
             table = self.query_one("#sessions-table", DataTable)
             table.clear()
             self._session_keys = []
-            for s in ov.get("by_session") or []:
+            for s in sessions:
                 self._session_keys.append((s["source"], s["id"]))
                 title = s["label"]
                 if len(title) > 36:
@@ -715,6 +734,10 @@ def _build_app_classes():
                 chosen = self._model_ids[idx]
                 self.filter_model = "all" if self.filter_model == chosen else chosen
                 self._load_data(force_ingest=False)
+            elif tid == "agents-table" and 0 <= idx < len(getattr(self, "_agent_ids", [])):
+                chosen = self._agent_ids[idx]
+                self.filter_agent = "all" if self.filter_agent == chosen else chosen
+                self._load_data(force_ingest=False)
 
         @work(thread=True)
         def _open_session_modal(self, source: str, sess_id: str) -> None:
@@ -779,6 +802,16 @@ def _build_app_classes():
         def action_cycle_range(self) -> None:
             idx = (RANGES.index(self.time_range) + 1) % len(RANGES)
             self.time_range = RANGES[idx]
+            self._load_data(force_ingest=False)
+
+        def action_cycle_agent_filter(self) -> None:
+            agents = (self._overview or {}).get("filters", {}).get("agents") or []
+            agent_ids = [a["value"] for a in agents if a.get("value")]
+            choices = ["all", *agent_ids]
+            if len(choices) <= 1:
+                return
+            idx = (choices.index(self.filter_agent) + 1) % len(choices) if self.filter_agent in choices else 1
+            self.filter_agent = choices[idx]
             self._load_data(force_ingest=False)
 
         def action_refresh_data(self) -> None:
