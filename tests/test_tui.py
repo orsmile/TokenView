@@ -108,7 +108,65 @@ class TestTokenViewTUI(unittest.TestCase):
                 await pilot.pause()
                 self.assertNotIsInstance(app.screen, modal_cls)
 
+                # Keyboard navigation: right switches tab and auto-focuses table; down/up moves row cursor
+                await pilot.press("1")
+                await pilot.pause()
+                self.assertEqual(app.query_one("#tabs", TabbedContent).active, "overview")
+                await pilot.press("right")
+                await pilot.pause()
+                self.assertEqual(app.query_one("#tabs", TabbedContent).active, "models")
+                models_table = app.query_one("#models-table", DataTable)
+                self.assertIs(app.focused, models_table)
+                if models_table.row_count >= 2:
+                    self.assertEqual(models_table.cursor_row, 0)
+                    await pilot.press("down")
+                    await pilot.pause()
+                    self.assertEqual(models_table.cursor_row, 1)
+                    await pilot.press("up")
+                    await pilot.pause()
+                    self.assertEqual(models_table.cursor_row, 0)
+                await pilot.press("left")
+                await pilot.pause()
+                self.assertEqual(app.query_one("#tabs", TabbedContent).active, "overview")
+
         asyncio.run(_run())
+
+
+class TestModelNormalizationFix(unittest.TestCase):
+    def test_claude_opus_5_6_not_collapsed_into_opus_5_and_db_auto_repairs(self):
+        from tokenview.config import canonical_model, model_label
+
+        self.assertEqual(canonical_model("claude-opus-5-6"), "claude-opus-5-6")
+        self.assertEqual(canonical_model("claude-opus-5-6-20260501"), "claude-opus-5-6")
+        self.assertEqual(canonical_model("claude-opus-5"), "claude-opus-5")
+        self.assertEqual(canonical_model("claude-sonnet-5-6"), "claude-sonnet-5-6")
+        self.assertEqual(model_label("claude-opus-5-6"), "Claude Opus 5.6")
+        self.assertEqual(model_label("claude-sonnet-5-6"), "Claude Sonnet 5.6")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "repair.db"
+            db.init_db(db_path)
+            conn = db.open_db(db_path)
+            # Simulate an older DB row mis-bucketed as claude-opus-5
+            db.insert_events(
+                conn,
+                [
+                    db.make_event(
+                        "e-opus56", "claude", "s1", "Claude Code", "anthropic",
+                        "claude-opus-5", "turn", 1795500000000, 100, 900, 0, 50,
+                        raw_model="claude-opus-5-6",
+                    )
+                ],
+            )
+            conn.commit()
+            conn.close()
+
+            # init_db should automatically repair model from raw_model
+            db.init_db(db_path)
+            conn = db.open_db(db_path)
+            row = conn.execute("SELECT model FROM events WHERE id='e-opus56'").fetchone()
+            conn.close()
+            self.assertEqual(row["model"], "claude-opus-5-6")
 
 
 if __name__ == "__main__":

@@ -79,14 +79,15 @@ def init_db(db_path=None):
     else:
         conn.executescript(SCHEMA)
         # Re-normalize models and repair providers on startup if canonical rules evolved
-        rows = conn.execute("SELECT DISTINCT model, provider FROM events").fetchall()
-        for raw_model, raw_provider in rows:
-            norm = canonical_model(raw_model)
+        rows = conn.execute("SELECT DISTINCT model, raw_model, provider FROM events").fetchall()
+        for cur_model, raw_model, raw_provider in rows:
+            src_name = raw_model or cur_model
+            norm = canonical_model(src_name)
             true_prov = infer_provider(norm, fallback=raw_provider)
-            if norm != raw_model or true_prov != raw_provider:
+            if norm != cur_model or true_prov != raw_provider:
                 conn.execute(
-                    "UPDATE events SET model=?, provider=? WHERE model=? AND provider=?",
-                    (norm, true_prov, raw_model, raw_provider),
+                    "UPDATE events SET model=?, provider=? WHERE model=? AND raw_model=? AND provider=?",
+                    (norm, true_prov, cur_model, raw_model, raw_provider),
                 )
     conn.commit()
     conn.close()

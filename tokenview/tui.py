@@ -210,6 +210,7 @@ def _build_app_classes():
                     _fmt_tps(turn["tps"]),
                     _fmt_cost(turn["cost"]),
                 )
+            table.focus()
 
         def action_dismiss_modal(self) -> None:
             self.dismiss(None)
@@ -220,6 +221,16 @@ def _build_app_classes():
         TITLE = f"TokenView TUI v{VERSION}"
         SUB_TITLE = "Local Coding Agent Token & Cache Analytics"
 
+        TAB_ORDER = ("overview", "models", "cache", "sessions", "calls", "sources")
+        TAB_FOCUS_TARGET = {
+            "overview": "#overview-scroll",
+            "models": "#models-table",
+            "cache": "#cache-scroll",
+            "sessions": "#sessions-table",
+            "calls": "#calls-table",
+            "sources": "#sources-table",
+        }
+
         BINDINGS = [
             Binding("1", "switch_tab('overview')", "Overview"),
             Binding("2", "switch_tab('models')", "Models"),
@@ -227,6 +238,12 @@ def _build_app_classes():
             Binding("4", "switch_tab('sessions')", "Sessions"),
             Binding("5", "switch_tab('calls')", "Calls"),
             Binding("6", "switch_tab('sources')", "Sources"),
+            Binding("left", "prev_tab", "Prev Tab", show=False, priority=True),
+            Binding("right", "next_tab", "Next Tab", show=False, priority=True),
+            Binding("h", "prev_tab", "Prev Tab", show=False),
+            Binding("l", "next_tab", "Next Tab", show=False),
+            Binding("j", "nav_down", "Down", show=False),
+            Binding("k", "nav_up", "Up", show=False),
             Binding("t", "cycle_range", "Range"),
             Binding("r", "refresh_data", "Refresh"),
             Binding("s", "cycle_calls_sort", "Sort Calls"),
@@ -332,7 +349,7 @@ def _build_app_classes():
             yield Static("Loading TokenView data...", id="status-bar")
             with TabbedContent(initial="overview", id="tabs"):
                 with TabPane("1 Overview", id="overview"):
-                    with VerticalScroll():
+                    with VerticalScroll(id="overview-scroll"):
                         with Horizontal(id="kpi-row"):
                             yield Static("", id="kpi-tokens", classes="kpi-card")
                             yield Static("", id="kpi-cost", classes="kpi-card")
@@ -350,12 +367,12 @@ def _build_app_classes():
                                 yield DataTable(id="projects-table", zebra_stripes=True)
                 with TabPane("2 Models", id="models"):
                     yield Static(
-                        "Press Enter on a model to filter across all tabs · Press c to clear filters",
+                        "↑/↓ select · Enter filter by model · ←/→ switch tabs · c clear filters",
                         classes="hint-bar",
                     )
                     yield DataTable(id="models-table", zebra_stripes=True)
                 with TabPane("3 Cache", id="cache"):
-                    with VerticalScroll():
+                    with VerticalScroll(id="cache-scroll"):
                         yield Static("", id="cache-summary", classes="section-box")
                         yield Static("", id="context-hist", classes="section-box")
                         yield Static("", id="hourly-profile", classes="section-box")
@@ -399,6 +416,7 @@ def _build_app_classes():
                 "Status", "Source", "Calls", "Sessions", "Detail"
             )
 
+            self.call_after_refresh(self._focus_active_tab)
             self._load_data(force_ingest=self.allow_ingest, show_cached_first=True)
 
         def _query_params(self) -> dict[str, list[str]]:
@@ -710,8 +728,53 @@ def _build_app_classes():
             except Exception as exc:
                 self.call_from_thread(self._update_status_bar, f"[bold red]Session load failed:[/bold red] {exc}")
 
+        def _focus_active_tab(self, tab_id: str | None = None) -> None:
+            active = tab_id or self.query_one("#tabs", TabbedContent).active
+            selector = self.TAB_FOCUS_TARGET.get(active)
+            if not selector:
+                return
+            try:
+                self.query_one(selector).focus()
+            except Exception:
+                pass
+
+        def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
+            pane_id = event.pane.id if event.pane else None
+            self.call_after_refresh(self._focus_active_tab, pane_id)
+
         def action_switch_tab(self, tab_id: str) -> None:
             self.query_one("#tabs", TabbedContent).active = tab_id
+            self.call_after_refresh(self._focus_active_tab, tab_id)
+
+        def action_prev_tab(self) -> None:
+            if len(self.screen_stack) > 1:
+                return
+            tabs = self.query_one("#tabs", TabbedContent)
+            idx = self.TAB_ORDER.index(tabs.active) if tabs.active in self.TAB_ORDER else 0
+            target = self.TAB_ORDER[(idx - 1) % len(self.TAB_ORDER)]
+            self.action_switch_tab(target)
+
+        def action_next_tab(self) -> None:
+            if len(self.screen_stack) > 1:
+                return
+            tabs = self.query_one("#tabs", TabbedContent)
+            idx = self.TAB_ORDER.index(tabs.active) if tabs.active in self.TAB_ORDER else 0
+            target = self.TAB_ORDER[(idx + 1) % len(self.TAB_ORDER)]
+            self.action_switch_tab(target)
+
+        def action_nav_down(self) -> None:
+            focused = self.focused
+            if isinstance(focused, DataTable):
+                focused.action_cursor_down()
+            elif isinstance(focused, VerticalScroll):
+                focused.scroll_down(animate=False)
+
+        def action_nav_up(self) -> None:
+            focused = self.focused
+            if isinstance(focused, DataTable):
+                focused.action_cursor_up()
+            elif isinstance(focused, VerticalScroll):
+                focused.scroll_up(animate=False)
 
         def action_cycle_range(self) -> None:
             idx = (RANGES.index(self.time_range) + 1) % len(RANGES)

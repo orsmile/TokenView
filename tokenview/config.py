@@ -92,6 +92,9 @@ MODEL_LABELS = {
     "gpt-6.2-astra": "GPT-6.2 Astra",
     "gpt-5.6-luna": "GPT-5.6 Luna",
     "codex-auto-review": "Codex Auto Review",
+    "claude-opus-5-6": "Claude Opus 5.6",
+    "claude-sonnet-5-6": "Claude Sonnet 5.6",
+    "claude-haiku-5-6": "Claude Haiku 5.6",
     "claude-opus-5-5": "Claude Opus 5.5",
     "claude-sonnet-5-5": "Claude Sonnet 5.5",
     "claude-haiku-5-5": "Claude Haiku 5.5",
@@ -495,6 +498,8 @@ def canonical_model(raw):
 
     # Anthropic Claude family
     if "opus" in low:
+        if "5.6" in low or "5-6" in low:
+            return "claude-opus-5-6"
         if "5.5" in low or "5-5" in low:
             return "claude-opus-5-5"
         if "4.8" in low or "4-8" in low:
@@ -503,14 +508,18 @@ def canonical_model(raw):
             return "claude-opus-4-6"
         if "4.1" in low or "4-1" in low:
             return "claude-opus-4-1"
-        if "opus-5" in low or "opus 5" in low:
+        if re.search(r"opus[- ]5(?![.\-]\d\b)", low):
             return "claude-opus-5"
     if "haiku" in low:
+        if "5.6" in low or "5-6" in low:
+            return "claude-haiku-5-6"
         if "5.5" in low or "5-5" in low:
             return "claude-haiku-5-5"
         if "4.5" in low or "4-5" in low:
             return "claude-haiku-4-5"
     if "sonnet" in low:
+        if "5.6" in low or "5-6" in low:
+            return "claude-sonnet-5-6"
         if "5.5" in low or "5-5" in low:
             return "claude-sonnet-5-5"
         if "4.6" in low or "4-6" in low:
@@ -521,7 +530,7 @@ def canonical_model(raw):
             return "claude-3-7-sonnet"
         if "3.5" in low or "3-5" in low:
             return "claude-3-5-sonnet"
-        if "sonnet-4" in low or "sonnet 4" in low:
+        if re.search(r"sonnet[- ]4(?![.\-]\d\b)", low):
             return "claude-sonnet-4"
     if "fable" in low:
         if "5.2" in low or "5-2" in low:
@@ -721,10 +730,17 @@ def price_for(model):
 
 
 def model_label(model):
-    price = price_for(model)
-    if price and price.get("label"):
-        return price["label"]
-    return MODEL_LABELS.get(model, model)
+    if model in MODEL_LABELS:
+        return MODEL_LABELS[model]
+    prices = get_prices()
+    models = prices.get("models", {})
+    key = prices.get("aliases", {}).get(model, model)
+    if key in models and models[key].get("label"):
+        return models[key]["label"]
+    short = model.split("/")[-1]
+    if short in models and models[short].get("label"):
+        return models[short]["label"]
+    return model
 
 
 def model_rates(model_id):
