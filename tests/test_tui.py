@@ -134,7 +134,7 @@ class TestTokenViewTUI(unittest.TestCase):
 
 class TestModelNormalizationFix(unittest.TestCase):
     def test_claude_opus_5_6_not_collapsed_into_opus_5_and_db_auto_repairs(self):
-        from tokenview.config import canonical_model, model_label
+        from tokenview.config import canonical_model, model_label, price_for
 
         self.assertEqual(canonical_model("claude-opus-5-6"), "claude-opus-5-6")
         self.assertEqual(canonical_model("claude-opus-5-6-20260501"), "claude-opus-5-6")
@@ -142,6 +142,10 @@ class TestModelNormalizationFix(unittest.TestCase):
         self.assertEqual(canonical_model("claude-sonnet-5-6"), "claude-sonnet-5-6")
         self.assertEqual(model_label("claude-opus-5-6"), "Claude Opus 5.6")
         self.assertEqual(model_label("claude-sonnet-5-6"), "Claude Sonnet 5.6")
+        self.assertEqual(price_for("claude-opus-5-6")["input"], 4.0)
+        self.assertEqual(price_for("claude-opus-5-6")["output"], 20.0)
+        self.assertEqual(price_for("claude-sonnet-5-6")["input"], 2.0)
+        self.assertEqual(price_for("claude-sonnet-5-6")["output"], 10.0)
 
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "repair.db"
